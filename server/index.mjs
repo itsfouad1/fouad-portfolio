@@ -9,32 +9,6 @@ import {
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { validEducation } from "./education.mjs";
-mkdirSync("data/media", { recursive: true });
-
-const db = new DatabaseSync("data/portfolio.sqlite");
-db.exec(`
-  CREATE TABLE IF NOT EXISTS documents (key TEXT PRIMARY KEY, value TEXT);
-  CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires INTEGER);
-  CREATE TABLE IF NOT EXISTS messages (
-    id INTEGER PRIMARY KEY,
-    name TEXT,
-    email TEXT,
-    message TEXT,
-    is_read INTEGER DEFAULT 0,
-    created TEXT
-  );
-`);
-if (
-  !db
-    .prepare("PRAGMA table_info(messages)")
-    .all()
-    .some((column) => column.name === "subject")
-) {
-  db.exec(
-    "ALTER TABLE messages ADD COLUMN subject TEXT DEFAULT 'General inquiry'",
-  );
-}
-
 const localGet = (key) => {
   const row = db.prepare("SELECT value FROM documents WHERE key=?").get(key);
   return row ? JSON.parse(row.value) : null;
@@ -49,7 +23,7 @@ const localSet = (key, value) => {
 const supabaseUrl = process.env.SUPABASE_URL;
 const supabaseSecretKey = process.env.SUPABASE_SECRET_KEY;
 
-if (Boolean(supabaseUrl) !== Boolean(supabaseSecretKey)) {
+if ((process.env.VERCEL && (!supabaseUrl || !supabaseSecretKey)) || Boolean(supabaseUrl) !== Boolean(supabaseSecretKey)) {
   throw new Error(
     "Set both SUPABASE_URL and SUPABASE_SECRET_KEY, or neither for local development.",
   );
@@ -66,6 +40,37 @@ const supabase = supabaseUrl
       }),
     )
   : null;
+
+const db = supabase ? null : openLocalDatabase();
+function openLocalDatabase() {
+mkdirSync("data/media", { recursive: true });
+
+const database = new DatabaseSync("data/portfolio.sqlite");
+database.exec(`
+  CREATE TABLE IF NOT EXISTS documents (key TEXT PRIMARY KEY, value TEXT);
+  CREATE TABLE IF NOT EXISTS sessions (token TEXT PRIMARY KEY, expires INTEGER);
+  CREATE TABLE IF NOT EXISTS messages (
+    id INTEGER PRIMARY KEY,
+    name TEXT,
+    email TEXT,
+    message TEXT,
+    is_read INTEGER DEFAULT 0,
+    created TEXT
+  );
+`);
+if (
+  !database
+    .prepare("PRAGMA table_info(messages)")
+    .all()
+    .some((column) => column.name === "subject")
+) {
+  database.exec(
+    "ALTER TABLE messages ADD COLUMN subject TEXT DEFAULT 'General inquiry'",
+  );
+}
+
+  return database;
+}
 
 async function getDocument(key) {
   if (!supabase) return localGet(key);
@@ -137,7 +142,7 @@ async function listMessages() {
 }
 
 async function initializeDocuments() {
-  const defaults = JSON.parse(readFileSync("server/seed.json", "utf8"));
+  const defaults = JSON.parse(readFileSync(new URL("./seed.json", import.meta.url), "utf8"));
   let published = await getDocument("published");
   let draft = await getDocument("draft");
 
@@ -149,6 +154,8 @@ async function initializeDocuments() {
     draft = published;
     await setDocument("draft", draft);
   }
+
+  if (process.env.VERCEL) return;
 
   for (const key of ["draft", "published"]) {
     const document = await getDocument(key);
@@ -194,12 +201,12 @@ function sendJson(res, status, data) {
   res.end(JSON.stringify(data));
 }
 
-await initializeDocuments();
+let initialization;
 
-http
-  .createServer(async (req, res) => {
+export async function handleRequest(req, res) {
     const url = new URL(req.url, "http://local");
     try {
+      await (initialization ??= initializeDocuments());
       if (url.pathname.startsWith("/api/")) {
         if (
           req.method !== "GET" &&
@@ -547,9 +554,14 @@ http
         return sendJson(res, 500, { error: "تعذّر إكمال الطلب" });
       res.end();
     }
-  })
-  .listen(Number(process.env.PORT || 4173), "0.0.0.0", () => {
+}
+
+if (!process.env.VERCEL) {
+  initialization = initializeDocuments();
+  await initialization;
+  http.createServer(handleRequest).listen(Number(process.env.PORT || 4173), "0.0.0.0", () => {
     console.log(
-      `Portfolio server ready${supabase ? " (Supabase persistence enabled)" : " (local SQLite mode)"}`,
+      "Portfolio server ready" + (supabase ? " (Supabase persistence enabled)" : " (local SQLite mode)"),
     );
   });
+}
