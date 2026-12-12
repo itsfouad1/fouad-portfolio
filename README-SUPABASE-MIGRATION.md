@@ -43,6 +43,7 @@ node scripts/migrate-to-supabase.mjs
 ```
 
 The script:
+
 - Reads `data/portfolio.sqlite` without changing its documents or messages.
 - Uploads files in `data/media/` to the `portfolio-media` bucket.
 - Rewrites `/media/<filename>` references in the draft and published documents to their public Supabase Storage URLs.
@@ -65,6 +66,7 @@ Do not prefix the secret key with `VITE_` or `NEXT_PUBLIC_`.
 ## 6. Verify before removing anything
 
 After Render deploys:
+
 1. Open the public portfolio and confirm content and existing media appear.
 2. Sign in to the admin dashboard.
 3. Change a harmless draft field and save it.
