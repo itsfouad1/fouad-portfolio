@@ -8,6 +8,7 @@
       "includeFiles": "server/seed.json"
     }
   },
+  "crons": [{ "path": "/api/syncinstagram", "schedule": "0 6 * * *" }],
   "rewrites": [
     { "source": "/api/:route", "destination": "/api/portfolio?__route=:route" },
     { "source": "/media/:name", "destination": "/api/portfolio?__media=:name" },
