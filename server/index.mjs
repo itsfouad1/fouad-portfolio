@@ -7,6 +7,7 @@ import {
   createHash,
 } from "node:crypto";
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
+import { isIP } from "node:net";
 import path from "node:path";
 import { validEducation } from "./education.mjs";
 const localGet = (key) => {
@@ -192,6 +193,14 @@ const digest = scryptSync(pass, salt, 64);
 const attempts = new Map();
 const contactLimits = new Map();
 
+function requestIp(req) {
+  if (process.env.VERCEL) {
+    const ip = req.headers["x-vercel-forwarded-for"]?.split(",")[0].trim();
+    if (ip && isIP(ip)) return ip;
+  }
+  return req.socket?.remoteAddress || "unknown";
+}
+
 function sendJson(res, status, data) {
   res.writeHead(status, {
     "Content-Type": "application/json",
@@ -239,7 +248,7 @@ export async function handleRequest(req, res) {
         }
 
         if (url.pathname === "/api/login" && req.method === "POST") {
-          const ip = req.socket.remoteAddress;
+          const ip = requestIp(req);
           const attempt = attempts.get(ip) || { count: 0, start: Date.now() };
           if (Date.now() - attempt.start > 900000) {
             attempt.count = 0;
@@ -271,7 +280,7 @@ export async function handleRequest(req, res) {
         }
 
         if (url.pathname === "/api/contact" && req.method === "POST") {
-          const ip = req.socket.remoteAddress;
+          const ip = requestIp(req);
           let limit = contactLimits.get(ip);
           if (!limit || Date.now() - limit.start > 600000)
             limit = { count: 0, start: Date.now() };
