@@ -232,6 +232,7 @@ export async function handleRequest(req, res) {
           supabase,
           token: process.env.INSTAGRAM_ACCESS_TOKEN,
           username: "itsfouad1",
+          accountId: process.env.INSTAGRAM_ACCOUNT_ID?.trim(),
         });
         return sendJson(res, 200, { ok: true, ...result });
       }

@@ -52,8 +52,8 @@ export async function readInstagramEpisodes(supabase) {
   return (data ?? []).map(row => row.value);
 }
 
-async function graph(path, token, parameters, fetcher) {
-  const url = new URL(path, "https://graph.instagram.com");
+async function graph(path, token, parameters, fetcher, host) {
+  const url = new URL(path, host);
   url.search = new URLSearchParams(parameters);
   const response = await fetcher(url, {
     headers: { Authorization: "Bearer " + token },
@@ -100,9 +100,16 @@ async function storeCover(supabase, id, source, fetcher) {
   return bucket.getPublicUrl(fileName).data.publicUrl;
 }
 
-export async function syncInstagramEpisodes({ supabase, token, username, fetcher = fetch }) {
-  const owner = await graph("/me", token, { fields: "user_id,username" }, fetcher);
-  const id = String(owner.user_id ?? owner.id ?? "");
+export async function syncInstagramEpisodes({ supabase, token, username, accountId, fetcher = fetch }) {
+  if (accountId && !/^\d+$/.test(accountId)) {
+    throw new Error("INSTAGRAM_ACCOUNT_ID must be a numeric Instagram account ID.");
+  }
+  const host = accountId ? "https://graph.facebook.com" : "https://graph.instagram.com";
+  const version = accountId ? "/v25.0" : "";
+  const owner = accountId
+    ? await graph(version + "/" + accountId, token, { fields: "id,username" }, fetcher, host)
+    : await graph("/me", token, { fields: "user_id,username" }, fetcher, host);
+  const id = accountId || String(owner.user_id ?? owner.id ?? "");
   if (!/^\d+$/.test(id) || owner.username?.toLowerCase() !== username.toLowerCase()) {
     throw new Error("Instagram token does not match the configured account.");
   }
@@ -110,11 +117,11 @@ export async function syncInstagramEpisodes({ supabase, token, username, fetcher
   const counts = { added: 0, coversRecovered: 0, coversUnavailable: 0 };
   let after;
   for (let page = 0; page < 10; page++) {
-    const media = await graph("/" + id + "/media", token, {
+    const media = await graph(version + "/" + id + "/media", token, {
       fields: "id,caption,media_product_type,permalink,thumbnail_url,timestamp",
       limit: "50",
       ...(after ? { after } : {}),
-    }, fetcher);
+    }, fetcher, host);
     for (const item of media.data ?? []) {
       const episode = reelEpisode(item);
       if (!episode || stored.get(episode.id)?.cover) continue;
