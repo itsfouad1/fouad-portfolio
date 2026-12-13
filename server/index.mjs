@@ -10,6 +10,12 @@ import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
 import path from "node:path";
 import { validEducation } from "./education.mjs";
+import {
+  mergeInstagramEpisodes,
+  permitsCron,
+  readInstagramEpisodes,
+  syncInstagramEpisodes,
+} from "./instagram-sync.mjs";
 const localGet = (key) => {
   const row = db.prepare("SELECT value FROM documents WHERE key=?").get(key);
   return row ? JSON.parse(row.value) : null;
@@ -215,6 +221,20 @@ let initialization;
 export async function handleRequest(req, res) {
     const url = new URL(req.url, "http://local");
     try {
+      if (url.pathname === "/api/syncinstagram" && req.method === "GET") {
+        if (!permitsCron(req.headers.authorization, process.env.CRON_SECRET)) {
+          return sendJson(res, 401, { error: "Unauthorized" });
+        }
+        if (!supabase || !process.env.INSTAGRAM_ACCESS_TOKEN) {
+          return sendJson(res, 503, { error: "Instagram synchronization is not configured." });
+        }
+        const result = await syncInstagramEpisodes({
+          supabase,
+          token: process.env.INSTAGRAM_ACCESS_TOKEN,
+          username: "itsfouad1",
+        });
+        return sendJson(res, 200, { ok: true, ...result });
+      }
       await (initialization ??= initializeDocuments());
       if (url.pathname.startsWith("/api/")) {
         if (
@@ -244,7 +264,13 @@ export async function handleRequest(req, res) {
         );
 
         if (url.pathname === "/api/content" && req.method === "GET") {
-          return sendJson(res, 200, await getDocument("published"));
+          const [published, synced] = await Promise.all([
+            getDocument("published"), readInstagramEpisodes(supabase),
+          ]);
+          return sendJson(res, 200, {
+            ...published,
+            education: mergeInstagramEpisodes(published.education ?? [], synced),
+          });
         }
 
         if (url.pathname === "/api/login" && req.method === "POST") {
