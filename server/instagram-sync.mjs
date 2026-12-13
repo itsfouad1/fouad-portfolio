@@ -39,9 +39,9 @@ function reelCode(url) {
 export function mergeInstagramEpisodes(manual = [], synced = []) {
   const alreadyListed = new Set(manual.map(item => reelCode(item?.instagram)).filter(Boolean));
   return [
-    ...synced.filter(item => !alreadyListed.has(reelCode(item.instagram)))
-      .sort((a, b) => b.publishedAt.localeCompare(a.publishedAt)),
     ...manual,
+    ...synced.filter(item => !alreadyListed.has(reelCode(item.instagram)))
+      .sort((a, b) => a.publishedAt.localeCompare(b.publishedAt)),
   ];
 }
 
