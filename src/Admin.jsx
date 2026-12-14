@@ -1,5 +1,6 @@
 import { useState, useEffect } from "react";
 import { Upload } from "./Upload";
+import { safeUrl } from "./ProjectDetail";
 import { ArabicFields, EducationEditor } from "./EducationEditor";
 
 const profileArabic = [
@@ -38,6 +39,28 @@ const certificateArabic = [
   ["issuer", "الجهة المانحة"],
   ["date", "التاريخ"],
 ];
+function readCertificate(item, index) {
+  const text = (...values) => values.find((value) => typeof value === "string" && value.trim())?.trim() || "";
+  const title = text(item?.title, item?.en?.name, item?.name);
+  const titleAr = text(item?.titleAr, item?.ar?.title, item?.ar?.name);
+  if (!title && !titleAr) throw Error(`اسم الشهادة مفقود في السطر رقم ${index + 1}.`);
+  return {
+    title,
+    issuer: text(item.issuer, item.en?.issuer),
+    date: text(item.date),
+    url: [item.url, item.en?.pdfUrl, item.ar?.pdfUrl, item.verificationUrl].map(safeUrl).find(Boolean) || "",
+    image: safeUrl(text(item.image, item.imageUrl)),
+    titleAr,
+    issuerAr: text(item.issuerAr, item.ar?.issuer),
+    dateAr: text(item.dateAr, item.ar?.date),
+  };
+}
+
+function certificateKey(item) {
+  return [item.title || item.titleAr, item.issuer || item.issuerAr, item.date]
+    .map((value) => String(value ?? "").trim().toLowerCase()).join("\n");
+}
+
 export async function api(url, method = "GET", body) {
   const r = await fetch(url, {
     method,
@@ -117,6 +140,33 @@ export function Admin() {
         [key]: typeof value === "function" ? value(previous.draft[key]) : value,
       },
     }));
+  async function importCertificates(event) {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    if (!file) return;
+    input.value = "";
+    await action(async () => {
+      let items;
+      try {
+        items = JSON.parse((await file.text()).replace(/^\uFEFF/, ""));
+      } catch {
+        throw Error("تعذر قراءة الملف. اختَر ملف JSON صالحًا.");
+      }
+      if (!Array.isArray(items) || !items.length) throw Error("الملف لازم يحتوي على قائمة شهادات.");
+      const imported = items.map(readCertificate);
+      update("certificates", (current = []) => {
+        const seen = new Set(current.map(certificateKey));
+        const additions = imported.filter((item) => {
+          const key = certificateKey(item);
+          if (seen.has(key)) return false;
+          seen.add(key);
+          return true;
+        });
+        return [...current, ...additions];
+      });
+    }, "تمت قراءة الشهادات وإضافة السجلات الجديدة. احفظ المسودة أو انشر التعديلات.");
+  }
+
   const updateEntry = (section, index, field, value) =>
     update(section, (entries) =>
       entries.map((entry, i) =>
@@ -513,6 +563,10 @@ export function Admin() {
         )}
         {tab === "certificates" && (
           <div>
+            <label className="upload-field">
+              استيراد الشهادات من ملف JSON
+              <input type="file" accept=".json,application/json" disabled={busy} onChange={importCertificates} />
+            </label>
             <button
               className="button"
               onClick={() =>
@@ -555,6 +609,25 @@ export function Admin() {
                     updateEntry("certificates", i, key, value)
                   }
                 />
+                {safeUrl(c.image) && (
+                  <img className="certificate-image" src={safeUrl(c.image)} alt="معاينة الشهادة" />
+                )}
+                <Upload
+                  label="رفع صورة الشهادة"
+                  onUploaded={(image) => update("certificates", (items) =>
+                    items.map((item, index) => index === i ? { ...item, image } : item),
+                  )}
+                />
+                {c.image && (
+                  <button
+                    className="button"
+                    onClick={() => update("certificates", (items) =>
+                      items.map((item, index) => index === i ? { ...item, image: "" } : item),
+                    )}
+                  >
+                    إزالة صورة الشهادة
+                  </button>
+                )}
                 <Upload
                   label="رفع الشهادة PDF"
                   accept="application/pdf"

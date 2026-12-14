@@ -393,6 +393,9 @@ export function Certificates({ items, language }) {
             const item = localCertificate(raw, language);
             return (
               <article key={index}>
+                {safeUrl(item.image) && (
+                  <img className="certificate-image" src={safeUrl(item.image)} alt={item.title} loading="lazy" />
+                )}
                 <small dir="auto">{item.date}</small>
                 <h3 dir="auto">{item.title}</h3>
                 <p dir="auto">{item.issuer}</p>

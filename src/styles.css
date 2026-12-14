@@ -1215,6 +1215,16 @@ button:focus-visible {
     grid-template-columns: 1fr 1fr;
   }
 }
+.certificate-image {
+  display: block;
+  width: 100%;
+  max-width: 32rem;
+  max-height: 18rem;
+  margin-block-end: 1rem;
+  object-fit: contain;
+  border-radius: 0.5rem;
+}
+
 .certificates-section {
   padding: 80px 6%;
   border-bottom: 1px solid #222;
