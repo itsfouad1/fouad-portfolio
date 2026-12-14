@@ -19,7 +19,21 @@ export default defineConfig({
   },
   server: {
     proxy: {
-      "/api": "http://127.0.0.1:4174",
+      "/api": {
+        target: "http://127.0.0.1:4174",
+        configure(proxy) {
+          proxy.on("proxyReq", (outgoing, request) => {
+            // Local browser bridges can forward the original origin with a different Host.
+            const port = request.socket.localPort;
+            const localHosts = ["localhost", "127.0.0.1", "[::1]", "terminal.local"];
+            const origins = localHosts.map((host) => `http://${host}:${port}`);
+            const origin = request.headers.origin;
+            if (origins.includes(origin)) {
+              outgoing.setHeader("Host", new URL(origin).host);
+            }
+          });
+        },
+      },
       "/media": "http://127.0.0.1:4174",
     },
     host: "0.0.0.0",
